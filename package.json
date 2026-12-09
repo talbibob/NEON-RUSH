@@ -1,0 +1,11 @@
+{
+  "name": "voie-9",
+  "version": "1.0.0",
+  "description": "Course de métro en 3D — solo, zéro pièce, duel en ligne et classement.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server/server.js"
+  }
+}
