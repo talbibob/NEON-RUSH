@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#17324a">
+  <title>Voie 9 — course de métro en 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body data-screen="menu">
+  <canvas id="view" aria-label="Scène de jeu"></canvas>
+
+  <!-- Interface en jeu -->
+  <div id="hud" hidden>
+    <div class="plaque score">
+      <b id="hudScore">0</b><span class="unit">m</span>
+      <small id="hudMode"></small>
+    </div>
+    <div class="plaque coins" id="hudCoins">
+      <i class="coin" aria-hidden="true"></i><b id="hudCoinCount">0</b>
+    </div>
+    <div class="plaque trap" id="hudTrap" hidden>
+      <i class="coin red" aria-hidden="true"></i><span>Ne touche aucune pièce</span>
+    </div>
+    <div class="plaque duel" id="hudDuel" hidden>
+      <div class="duel-line"><span id="duelName">Adversaire</span><b id="duelGap">0</b></div>
+      <div class="duel-bar" aria-hidden="true"><i id="barMe"></i><i id="barOpp"></i></div>
+    </div>
+    <button id="pauseBtn" class="icon-btn" aria-label="Pause">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>
+    </button>
+    <div id="count" aria-live="assertive"></div>
+    <div id="waitOpp" hidden>En attente de l'adversaire…</div>
+    <div id="flash"></div>
+  </div>
+
+  <button id="muteBtn" class="icon-btn mute" aria-label="Couper le son" aria-pressed="false">
+    <svg viewBox="0 0 24 24" width="20" height="20" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9zm11.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zM13.5 4.3v2.1a6 6 0 0 1 0 11.2v2.1a8 8 0 0 0 0-15.4z" fill="currentColor"/></svg>
+  </button>
+
+  <!-- Menu -->
+  <main id="menu" class="screen">
+    <div class="menu-col">
+      <h1 class="sign">Voie 9</h1>
+      <p class="tagline">Trois voies, un quai, aucun arrêt.</p>
+
+      <label class="name-field">
+        <span>Ton nom</span>
+        <input id="nameInput" type="text" maxlength="16" autocomplete="nickname" spellcheck="false">
+      </label>
+
+      <nav class="board" aria-label="Modes de jeu">
+        <button class="line" data-action="solo">
+          <span class="badge b-yellow" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 8v8" stroke="currentColor" stroke-width="2.4"/></svg></span>
+          <span class="txt"><b>Course libre</b><small>Ramasse des pièces et va le plus loin possible.</small></span>
+        </button>
+        <button class="line" data-action="duel">
+          <span class="badge b-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M10.5 10.5l3 3" stroke="currentColor" stroke-width="2.2"/></svg></span>
+          <span class="txt"><b>Duel en ligne</b><small>Même piste que ton adversaire. Le dernier debout gagne.</small></span>
+        </button>
+        <button class="line" data-action="nocoin">
+          <span class="badge b-red" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.7 17.3l10.6-10.6" stroke="currentColor" stroke-width="2.6"/></svg></span>
+          <span class="txt"><b>Zéro pièce</b><small>Les pièces rouges sont des pièges. N'en touche aucune.</small></span>
+        </button>
+        <button class="line" data-action="board">
+          <span class="badge b-green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V12h4v7zm6 0V5h4v14zm6 0V9h4v10z" fill="currentColor"/></svg></span>
+          <span class="txt"><b>Classement</b><small>Les meilleurs scores de chaque mode.</small></span>
+        </button>
+      </nav>
+
+      <p class="keys">Voies : ← → ou Q D. Saut : ↑ ou espace. Glissade : ↓. Pause : Échap. Sur mobile, glisse le doigt.</p>
+    </div>
+  </main>
+
+  <!-- Salon duel -->
+  <section id="lobby" class="screen center" hidden>
+    <div class="sheet">
+      <h2>Duel en ligne</h2>
+      <div id="lobbyChoose">
+        <p class="lead">Vous courez sur la même piste. Si l'un tombe, l'autre doit le dépasser pour gagner.</p>
+        <div class="stack">
+          <button class="btn primary" data-action="quick">Partie rapide</button>
+          <button class="btn" data-action="create">Créer un salon privé</button>
+          <div class="join">
+            <input id="codeInput" type="text" maxlength="4" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Code du salon">
+            <button class="btn" data-action="join">Rejoindre</button>
+          </div>
+        </div>
+        <p class="msg" id="lobbyMsg" role="status"></p>
+        <button class="btn ghost" data-action="menu">Retour</button>
+      </div>
+      <div id="lobbyWait" hidden>
+        <p class="lead" id="waitText">Recherche d'un adversaire…</p>
+        <div class="code" id="roomCode" hidden></div>
+        <div class="pulse" aria-hidden="true"></div>
+        <button class="btn ghost" data-action="cancel">Annuler</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Classement -->
+  <section id="leaderboard" class="screen center" hidden>
+    <div class="sheet wide">
+      <h2>Classement</h2>
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab" data-mode="normal" aria-selected="true">Course libre</button>
+        <button role="tab" class="tab" data-mode="nocoin" aria-selected="false">Zéro pièce</button>
+      </div>
+      <ol id="lbList" class="lb"></ol>
+      <p class="msg" id="lbStatus" role="status"></p>
+      <button class="btn" data-action="menu">Retour</button>
+    </div>
+  </section>
+
+  <!-- Fin de course -->
+  <section id="gameover" class="screen center" hidden>
+    <div class="sheet">
+      <h2 id="goTitle">Course terminée</h2>
+      <p class="lead" id="goSub"></p>
+      <dl class="stats" id="goStats"></dl>
+      <p class="msg strong" id="goRank" role="status"></p>
+      <div class="stack">
+        <button class="btn primary" data-action="again" id="goAgain">Rejouer</button>
+        <button class="btn" data-action="board">Classement</button>
+        <button class="btn ghost" data-action="menu">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="pause" class="screen center" hidden>
+    <div class="sheet">
+      <h2>Pause</h2>
+      <div class="stack">
+        <button class="btn primary" data-action="resume">Reprendre</button>
+        <button class="btn ghost" data-action="quit">Quitter la course</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
